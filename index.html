@@ -963,7 +963,7 @@ function hitParty(kind, dmg, from) {
   if (curseKind && meters() >= (CURSE_FROM[curseKind] ?? 0)) curse(from?.x ?? LEAD_X + 30, from?.y ?? FLOOR - 40, curseKind);
   // a stumble scatters a stored charge
   if (kind === 'pit') { const k = WIZ.find(c => game.power[c] > 0 && !game.ready[c]); if (k) { game.power[k] = 0; text(wizPos(k).x, FLOOR - 120, 'Power lost', COLORS[k].light, 13); } }
-  if (game.hp <= 0) endRun('The party is spent');
+  if (game.hp <= 0) endRun('AWESOME WIZARDING');
 }
 function endRun(reason) {
   if (game.mode !== 'run') return;
@@ -1545,7 +1545,7 @@ function drawGameOver() {
   const a = clamp(game.overT / .6, 0, 1);
   ctx.fillStyle = `rgba(10,4,18,${.8 * a})`; ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffe68a'; ctx.font = `700 40px ${FONT}`; ctx.fillText(game.overReason || 'The party is spent', W / 2, H / 2 - 50);
+  ctx.fillStyle = '#ffe68a'; ctx.font = `700 40px ${FONT}`; ctx.fillText(game.overReason || 'AWESOME WIZARDING', W / 2, H / 2 - 50);
   if (game.beatBest) {
     const pulse = 1 + Math.sin(game.overT * 6) * .06;
     ctx.save(); ctx.translate(W / 2, H / 2 - 112); ctx.scale(pulse, pulse); ctx.rotate(-.05);
