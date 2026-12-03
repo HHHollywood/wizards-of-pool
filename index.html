@@ -1111,6 +1111,11 @@ function pillLabel(p) {
 /* ---------------- theme song (starts on first tap; browsers block autoplay) ---------------- */
 const music = { el: new Audio('wizards-of-pool.mp3'), on: true, started: false };
 music.el.loop = true; music.el.volume = .45; music.el.preload = 'auto';
+// Phones often won't load audio until the first tap, which delays the song. Download it
+// up front and swap in the in-memory copy (only if it hasn't started yet).
+fetch('wizards-of-pool.mp3').then(r => r.ok ? r.blob() : null).then(b => {
+  if (b && music.el.paused && music.el.currentTime === 0) { music.el.src = URL.createObjectURL(b); music.el.load(); }
+}).catch(() => {});
 try { if (localStorage.getItem('wop-music') === 'off') music.on = false; } catch (_) {}
 function musicKick() { if (music.on && music.el.paused && game.mode !== 'over') { const pr = music.el.play(); if (pr && pr.catch) pr.catch(() => {}); } }
 document.addEventListener('visibilitychange', () => { if (document.hidden) music.el.pause(); else musicKick(); });
