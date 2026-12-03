@@ -37,6 +37,7 @@ const COLORS = {
   yellow: { base: '#ffcf3a', dark: '#7a5a05', light: '#fff4b0', glyph: '#c98d00', name: 'Volt', role: 'Unlock' },
   purple: { base: '#a65bea', dark: '#3e1566', light: '#e2bcff', glyph: '#8a3fd0', name: 'Nyx', role: 'Levitate' },
   cue:    { base: '#fbf7ec', dark: '#9b937f', light: '#ffffff' },
+  black:  { base: '#1f1b26', dark: '#000000', light: '#8a8296', glyph: '#1f1b26', name: 'The black' },
 };
 const WIZ = ['red', 'blue', 'yellow', 'purple'];
 const ORDER = ['red', 'yellow', 'blue', 'purple']; // front of party to back
@@ -46,13 +47,13 @@ const POWER_NEED = 2; // pots to fully power a skill (an empowered pot counts do
 
 // Table layouts. EASY is the between-fights rack; TIERS are the combat trick-shot tables.
 const EASY = { br: 38, pr: 60, six: false, mag: 1800 };
-const TIERS = [
-  { br: 36, pr: 56, six: false, mag: 1300, cut: [18, 35], rocks: 0, movers: 0, bumper: false },
-  { br: 34, pr: 52, six: false, mag: 1200, cut: [22, 40], rocks: 1, movers: 0, bumper: false },
-  { br: 32, pr: 48, six: false, mag: 1100, cut: [25, 45], rocks: 1, movers: 1, bumper: false },
-  { br: 28, pr: 42, six: true,  mag: 1000, cut: [25, 48], rocks: 1, movers: 1, bumper: false },
-  { br: 25, pr: 37, six: true,  mag: 900,  cut: [28, 52], rocks: 2, movers: 2, bumper: true },
-  { br: 22, pr: 33, six: true,  mag: 800,  cut: [30, 58], rocks: 2, movers: 2, bumper: true },
+const TIERS = [ // ball size stays full until late: small balls are much less fun
+  { br: 38, pr: 58, six: false, mag: 1400, cut: [18, 35], rocks: 0, movers: 0, bumper: false },
+  { br: 38, pr: 56, six: false, mag: 1300, cut: [22, 40], rocks: 1, movers: 0, bumper: false },
+  { br: 38, pr: 54, six: false, mag: 1200, cut: [25, 45], rocks: 1, movers: 1, bumper: false },
+  { br: 36, pr: 52, six: true,  mag: 1100, cut: [25, 48], rocks: 1, movers: 1, bumper: false },
+  { br: 33, pr: 48, six: true,  mag: 1000, cut: [28, 52], rocks: 2, movers: 2, bumper: true },
+  { br: 30, pr: 44, six: true,  mag: 900,  cut: [30, 56], rocks: 2, movers: 2, bumper: true },
 ];
 const pockets = [], MAIN_CUSH = [], CUSH = [];
 function setTable(cfg) {
@@ -214,6 +215,7 @@ const GLYPH = {
     ctx.bezierCurveTo(.55, .88, -.55, .88, -.6, .36); ctx.bezierCurveTo(-.66, .02, -.25, -.4, 0, -.88); ctx.fill(); },
   yellow() { const p = [[.22,-.92],[-.48,.12],[-.04,.12],[-.24,.92],[.5,-.16],[.06,-.16],[.3,-.92]];
     ctx.beginPath(); p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); },
+  black() { ctx.font = `700 1.7px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('8', 0, .08); },
   purple() { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI/2 + i * Math.PI/5, rr = i % 2 ? .38 : .88;
     ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); },
 };
@@ -363,7 +365,7 @@ function buildTable() {
   for (const k of [1, 3, 5, 7]) { const y = PT + (PB - PT) * k / 8; if (Math.abs(y - MY) > 40) { star(TB.x + 8, y); star(TB.x + TB.w - 8, y); } }
 }
 
-const dunOverlay = document.createElement('canvas');
+const dunOverlay = document.createElement('canvas'), lowOverlay = document.createElement('canvas');
 function buildDunOverlay() {
   // vignette is static, so draw it once at a modest resolution (it's all soft gradients)
   const sc = Math.min(1, S * DPR);
@@ -374,6 +376,11 @@ function buildDunOverlay() {
   g.fillStyle = gr; g.fillRect(0, 0, W, DUN_H);
   gr = g.createLinearGradient(0, 0, 0, 70); gr.addColorStop(0, 'rgba(8,4,16,.85)'); gr.addColorStop(1, 'rgba(8,4,16,0)');
   g.fillStyle = gr; g.fillRect(0, 0, W, 70);
+  lowOverlay.width = dunOverlay.width; lowOverlay.height = dunOverlay.height;
+  const g2 = lowOverlay.getContext('2d'); g2.setTransform(sc, 0, 0, sc, 0, 0);
+  gr = g2.createRadialGradient(W / 2, DUN_H / 2, 120, W / 2, DUN_H / 2, 360);
+  gr.addColorStop(0, 'rgba(255,30,60,0)'); gr.addColorStop(1, 'rgba(255,30,60,.55)');
+  g2.fillStyle = gr; g2.fillRect(0, 0, W, DUN_H);
 }
 function buildWall() {
   const sc = S * DPR, tw = 256, th = FLOOR;
@@ -406,13 +413,13 @@ const balls = [], hazards = [], particles = [], orbs = [], texts = [], bolts = [
 const game = {};
 // counter = the wizard whose spell deals with it; curse = what it does to the table when it hits you
 const THREAT = {
-  grunt:  { name: 'Goblin', hp: 1, vx: -35, h: 64, counter: 'red', curse: null, dmg: 2, gold: 1 },
+  grunt:  { name: 'Goblin', hp: 1, vx: -35, h: 64, counter: 'red', curse: null, dmg: 1, gold: 1 },
   archer: { name: 'Goblin archer', hp: 1, vx: 0, h: 64, counter: 'red', curse: null, dmg: 1, gold: 2 },
-  brute:  { name: 'Bog toad', hp: 2, vx: -22, h: 100, counter: 'red', curse: 'goo', dmg: 3, gold: 4 },
+  brute:  { name: 'Bog toad', hp: 2, vx: -22, h: 100, counter: 'red', curse: 'goo', dmg: 2, gold: 4 },
   bat:    { name: 'Frost bat', hp: 1, vx: -75, h: 30, counter: 'red', curse: 'freeze', dmg: 1, gold: 1, flier: true },
   wisp:   { name: 'Wisp', hp: 1, vx: -55, h: 40, counter: 'red', curse: 'ghost', dmg: 1, gold: 2, flier: true },
   door:   { name: 'Locked door', counter: 'yellow', h: 110 },
-  pit:    { name: 'Pit', counter: 'purple', dmg: 2 },
+  pit:    { name: 'Pit', counter: 'purple', dmg: 1 },
 };
 let aim = null, best = 0;
 try { best = +localStorage.getItem('wop-best') || 0; } catch (_) {}
@@ -424,7 +431,7 @@ function makeBall(color, x, y) {
 const getCue = () => balls.find(b => b.color === 'cue' && b.state !== 'gone');
 const speed = b => hyp(b.vx, b.vy);
 const isLive = b => b.state === 'live' || b.state === 'spawn';
-const difficulty = () => Math.min(1, game.dist / 20000);
+const difficulty = () => Math.min(1, game.dist / 30000);
 const meters = () => Math.floor(game.dist / 30);
 const front = () => game.dist + LEAD_X + 16;
 
@@ -434,14 +441,14 @@ function newGame() {
     banner: null, pendingReset: false, resetClock: 0, timers: [], respawnQueue: [], maintT: 0,
     acts: { red: 0, blue: 0, yellow: 0, purple: 0 }, charges: { red: [], blue: [], yellow: [], purple: [] },
     power: { red: 0, blue: 0, yellow: 0, purple: 0 }, ready: { red: false, blue: false, yellow: false, purple: false },
-    callout: null, halted: false, combat: false, combats: 0, tier: 0, clearT: 0, table: null, lastHurtCall: -9, intro: ['grunt', 'door', 'pit', 'bats'],
+    callout: null, halted: false, shouts: [], seen: {}, lastShoutTier: 0, combat: false, combats: 0, trick: false, tricks: 0, tier: 0, clearT: 0, table: null, lastLoss: 0, lowWarned: false, lastHurtCall: -9, intro: ['grunt', 'door', 'pit', 'bats'],
     cd: { red: 0, blue: 0, yellow: 0, purple: 0 }, shieldT: 0, shieldHits: 0, floatT: 0, floatK: 0,
     streak: 0, lastPot: -9, hint: 1, shot: { pots: 0, contacts: 0, cueCush: 0 }, overT: 0,
-    nextSpawnX: W + 420, prevBest: best, beatBest: false, nextStorm: 45, nextMilestone: 250, firstPit: true,
+    nextSpawnX: W + 420, prevBest: best, beatBest: false, nextStorm: 0, nextMilestone: 250, firstPit: true,
   });
   for (const a of [balls, hazards, particles, orbs, texts, bolts, threats, arrows]) a.length = 0;
   layoutTable();
-  showBanner('Run!', 'Pot a colour to power up its wizard');
+  shout('RUN, WIZARDS, RUN!', 'Pot a colour to power up its wizard');
 }
 function freeSpot(prefer) {
   const cue = getCue();
@@ -480,15 +487,45 @@ function layoutTable() {
   for (const b of balls) if (isLive(b)) { poof(b.x, b.y, COLORS[b.color].light, 8); b.state = 'gone'; }
   prune();
   for (let i = hazards.length - 1; i >= 0; i--) if (hazards[i].combat) hazards.splice(i, 1);
-  const cfg = game.combat ? TIERS[game.tier - 1] : EASY;
+  const cfg = game.trick ? TIERS[game.tier - 1] : EASY, prev = game.table;
   if (game.table !== cfg) setTable(cfg);
-  if (game.combat) { layoutCombat(cfg); return; }
+  if (prev && prev !== cfg) {
+    if (cfg === EASY) text(MX, MY - 70, 'All clear: easy shots', '#9dffb0', 18);
+    else {
+      text(MX, MY - 70, `Trick shots · level ${game.tier}`, '#ffb08f', 20);
+      if (game.tier !== game.lastShoutTier) { game.lastShoutTier = game.tier; shout('THE TABLE TWISTS!', `Trick shots · level ${game.tier}`, '#ffb08f', '#8a2a10'); }
+    }
+  }
+  if (game.trick) { layoutCombat(cfg); return; }
   const cols = ['red', 'blue', 'yellow', 'purple']; // same rack every time: TL, TR, BL, BR
   pockets.slice(0, 4).forEach((p, i) => {
     const dx = MX - p.x, dy = MY - p.y, d = hyp(dx, dy);
     balls.push(makeBall(cols[i], p.x + dx / d * SLOT_D, p.y + dy / d * SLOT_D));
   });
   balls.push(makeBall('cue', MX, MY));
+  maybeBlack(true);
+}
+// From 600 m a black ball sometimes joins the rack (more often further on). Pot it and the run ends.
+function segDist(px, py, ax, ay, bx, by) {
+  const ex = bx - ax, ey = by - ay, t = clamp(((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey || 1), 0, 1);
+  return hyp(px - ax - ex * t, py - ay - ey * t);
+}
+function maybeBlack(keepLinesClear) {
+  const m = meters(); if (m < 600 || Math.random() > Math.min(.75, .25 + (m - 600) / 2000)) return;
+  const cue = balls.find(b => b.color === 'cue'), objs = balls.filter(b => b.color !== 'cue' && isLive(b));
+  for (let i = 0; i < 300; i++) {
+    const x = rand(PL + BR + 16, PR - BR - 16), y = rand(PT + BR + 16, PB - BR - 16);
+    if (balls.some(b => isLive(b) && hyp(b.x - x, b.y - y) < BR * 2 + 14)) continue;
+    if (pockets.some(p => hyp(p.x - x, p.y - y) < POCKET_R + BR + 30)) continue;
+    if (hazards.some(h => h.type !== 'goo' && hyp(h.x - x, h.y - y) < BR + h.r + 10)) continue;
+    if (keepLinesClear && objs.some(o => {
+      let np = pockets[0], nd = 1e9; for (const p of pockets) { const d = hyp(p.x - o.x, p.y - o.y); if (d < nd) { nd = d; np = p; } }
+      return segDist(x, y, cue.x, cue.y, o.x, o.y) < BR * 2.3 || segDist(x, y, o.x, o.y, np.x, np.y) < BR * 2.3;
+    })) continue;
+    balls.push(makeBall('black', x, y));
+    if (!game.blackSeen) { game.blackSeen = true; shout("DON'T POT THE BLACK", 'Pot it and all is lost. ALL OF IT.', '#ff4d6a', '#6a0018'); }
+    return;
+  }
 }
 function layoutCombat(cfg) {
   const C = { x: MX, y: MY }, placed = [], inset = BR + 16;
@@ -540,6 +577,7 @@ function layoutCombat(cfg) {
       }
     }
   }
+  maybeBlack(false);
   if (cfg.bumper) hazards.push({ type: 'bumper', cx: MX, cy: PT + 90, ax: 160, ay: 30, w: .9, x: MX, y: PT + 90, r: Math.max(16, BR * .8), vx: 0, vy: 0, flash: 0, combat: true });
 }
 function prune() { for (let i = balls.length - 1; i >= 0; i--) if (balls[i].state === 'gone') balls.splice(i, 1); }
@@ -621,7 +659,21 @@ function collideStatic(b, o, ovx, ovy, e, boost) {
 }
 function contact(a, b) {
   a.cush = 0; b.cush = 0;
-  if (a.color === 'cue' || b.color === 'cue') game.shot.contacts++;
+  if (a.color === 'cue' || b.color === 'cue') {
+    game.shot.contacts++;
+    const other = a.color === 'cue' ? b : a;
+    if (!game.shot.first) {
+      game.shot.first = other.color;
+      // hitting the outlined ball first earns half a power pip
+      if (other.color === game.shot.need) nudgePower(other.color, .5, other.x, other.y);
+    }
+  }
+}
+function nudgePower(color, amt, x, y) {
+  if (game.mode !== 'run' || game.ready[color]) return;
+  game.power[color] = Math.min(POWER_NEED, game.power[color] + amt);
+  text(x, y - BR - 16, 'Good hit! +½', COLORS[color].light, 15); sfx.charge();
+  if (game.power[color] >= POWER_NEED) { game.ready[color] = true; sfx.ready(); }
 }
 function collideBalls(a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
@@ -702,6 +754,10 @@ function onPot(b, p) {
     text(p.x, p.y - 26, 'Scratch!', '#ffffff', 20); game.streak = 0;
     game.pendingReset = true; game.resetClock = 0; return;
   }
+  if (b.color === 'black') {
+    text(p.x, p.y - 30, 'The black!', '#ffffff', 24); game.shake = 14;
+    game.timers.push({ t: .5, fn: () => endRun('You potted the black!') }); return;
+  }
   const sh = game.shot; sh.pots++;
   let mult = 1; const tags = [];
   if (sh.pots > 1) { mult += .5 * (sh.pots - 1); tags.push(['', '', 'Double', 'Triple', 'Quad'][Math.min(4, sh.pots)] || 'Multi'); }
@@ -711,7 +767,8 @@ function onPot(b, p) {
   game.streak = game.time - game.lastPot < 2.6 ? game.streak + 1 : 1; game.lastPot = game.time;
   if (game.streak >= 3) mult += .1 * Math.min(10, game.streak - 2);
   mult = Math.round(mult * 10) / 10;
-  const C = COLORS[b.color], emp = mult >= 1.5;
+  const onTarget = b.color === sh.need; if (onTarget) tags.push('On target');
+  const C = COLORS[b.color], emp = mult >= 1.5 || onTarget;
   text(p.x, p.y - 30, tags.length ? `${tags.join(' + ')}${emp ? ' · Empowered!' : ''}` : `${C.name} +1`, tags.length ? '#ffe68a' : C.light, tags.length ? 18 : 17);
   for (let i = 0; i < 14; i++) {
     const a = rand(0, TAU), v = rand(60, 220);
@@ -819,7 +876,46 @@ function currentNeed() {
   if (near) return THREAT[near.kind].counter;
   return game.hp <= game.maxHp - 3 ? 'blue' : null;
 }
-function callout(t) { const d = THREAT[t.kind]; calloutRaw(d.counter, `${d.name}! Pot ${CNAME[d.counter]}`); }
+const FIRST_SIGHT = {
+  grunt: ['A GOBLIN APPROACHES!', 'Pot Red to blast it'],
+  door: ['A LOCKED DOOR. OF COURSE.', 'Pot Yellow to unlock it'],
+  pit: ['THE ABYSS YAWNS!', 'Pot Purple to float over it'],
+  bat: ['BATS. WHY IS IT ALWAYS BATS?', 'Pot Red to fry them'],
+  archer: ['ARROWS! FROM THE DARKNESS!', 'Pot Red before it fires again'],
+  brute: ['THE BOG TOAD RISES', 'Pot Red. Twice. Hurry.'],
+};
+const MILESTONE_LINES = ['The dungeon grows hungrier…', 'The goblins whisper your names…', 'Your beards grow longer…', 'Somewhere, a bard takes notes…', 'There is no turning back now…'];
+// Big melodramatic announcements: slam in, wobble, hold, then swell and fade. Queued so they never overlap.
+function shout(title, sub, color = '#ffd34a', deep = '#b0400e') {
+  if (game.shouts.some(x => x.title === title)) return;
+  game.shouts.push({ title, sub, color, deep, t: 0 });
+}
+const SHOUT_T = 2.4;
+function drawShout() {
+  const sh = game.shouts[0]; if (!sh) return;
+  const t = sh.t, inK = clamp(t / .38, 0, 1), outK = clamp((t - (SHOUT_T - .45)) / .45, 0, 1);
+  const sc = (inK < 1 ? 2.8 - 1.8 * easeOutBack(inK) : 1 + Math.sin(t * 5) * .018) * (1 + outK * .6);
+  const alpha = Math.min(1, inK * 1.6) * (1 - outK), y = 140; // up in the dungeon, clear of the energy hearts
+  ctx.save();
+  ctx.globalAlpha = alpha * .7; ctx.fillStyle = '#0a0412';
+  const band = 64 * Math.min(1, inK * 1.8) * (1 - outK * .5); ctx.fillRect(0, y - band, W, band * 2);
+  ctx.globalAlpha = alpha; ctx.translate(W / 2, y); ctx.rotate(-.045 - (1 - inK) * .14 + Math.sin(t * 3.3) * .008); ctx.scale(sc, sc);
+  let size = 54; ctx.font = `700 ${size}px ${FONT}`;
+  const tw = ctx.measureText(sh.title).width; if (tw > W - 36) { size *= (W - 36) / tw; ctx.font = `700 ${size}px ${FONT}`; }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(6, size * .2); ctx.strokeStyle = '#14061f'; ctx.strokeText(sh.title, 0, -10);
+  const gr = ctx.createLinearGradient(0, -10 - size / 2, 0, -10 + size / 2);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(.42, sh.color); gr.addColorStop(1, sh.deep);
+  ctx.fillStyle = gr; ctx.fillText(sh.title, 0, -10);
+  if (sh.sub) { ctx.font = `600 18px ${FONT}`; ctx.lineWidth = 5; ctx.strokeText(sh.sub, 0, 30); ctx.fillStyle = '#f3ebff'; ctx.fillText(sh.sub, 0, 30); }
+  ctx.restore();
+}
+function callout(t) {
+  if (!game.seen[t.kind] && FIRST_SIGHT[t.kind]) {
+    game.seen[t.kind] = true; const c = COLORS[THREAT[t.kind].counter];
+    shout(FIRST_SIGHT[t.kind][0], FIRST_SIGHT[t.kind][1], c.light, c.dark);
+  }
+  const d = THREAT[t.kind]; calloutRaw(d.counter, `${d.name}! Pot ${CNAME[d.counter]}`); }
 function calloutRaw(color, msg) {
   if (game.callout && game.callout.color === color && game.callout.t < 1.4) { game.callout.t = Math.min(game.callout.t, .2); return; }
   game.callout = { color, msg, t: 0 };
@@ -862,15 +958,18 @@ function hitParty(kind, dmg, from) {
   }
   game.hp -= dmg; game.shake = 10; game.hurtT = .5; sfx.hit();
   text(150, FLOOR - 110, kind === 'pit' ? `Stumble! -${dmg}` : `-${dmg}`, '#ff7b8a', 22);
-  const curseKind = THREAT[kind]?.curse;
-  if (curseKind) curse(from?.x ?? LEAD_X + 30, from?.y ?? FLOOR - 40, curseKind);
+  const curseKind = THREAT[kind]?.curse, CURSE_FROM = { freeze: 500, goo: 800, ghost: 1000, rock: 1200 };
+  game.lastLoss = dmg;
+  if (curseKind && meters() >= (CURSE_FROM[curseKind] ?? 0)) curse(from?.x ?? LEAD_X + 30, from?.y ?? FLOOR - 40, curseKind);
   // a stumble scatters a stored charge
   if (kind === 'pit') { const k = WIZ.find(c => game.power[c] > 0 && !game.ready[c]); if (k) { game.power[k] = 0; text(wizPos(k).x, FLOOR - 120, 'Power lost', COLORS[k].light, 13); } }
-  if (game.hp <= 0) {
-    game.hp = 0; game.mode = 'over'; game.overT = 0; sfx.lose();
-    best = Math.max(best, meters()); try { localStorage.setItem('wop-best', String(best)); } catch (_) {}
-    if (game.beatBest) { confetti(120); sfx.fanfare(); }
-  }
+  if (game.hp <= 0) endRun('The party is spent');
+}
+function endRun(reason) {
+  if (game.mode !== 'run') return;
+  game.overReason = reason; game.mode = 'over'; game.overT = 0; sfx.lose();
+  best = Math.max(best, meters()); try { localStorage.setItem('wop-best', String(best)); } catch (_) {}
+  if (game.beatBest) { confetti(120); sfx.fanfare(); }
 }
 // Threats that reach the party curse the table.
 function curse(fx, fy, ab) {
@@ -906,8 +1005,8 @@ function addThreat(kind, x) {
 }
 function spawnPattern() {
   const lvl = difficulty(), x = game.dist + W + 80;
-  const table = [['grunt', 3], ['pair', lvl > .08 ? 2 : 0], ['bats', 2], ['archer', lvl > .08 ? 1.5 : 0], ['pit', 2], ['door', 1.7],
-                 ['brute', lvl > .15 ? 1.2 : 0], ['mixed', lvl > .3 ? 1.5 : 0], ['gauntlet', lvl > .5 ? 1.2 : 0]];
+  const table = [['grunt', 3], ['pair', lvl > .12 ? 2 : 0], ['bats', 2], ['archer', lvl > .2 ? 1.5 : 0], ['pit', 2], ['door', 1.7],
+                 ['brute', lvl > .3 ? 1.2 : 0], ['mixed', lvl > .45 ? 1.5 : 0], ['gauntlet', lvl > .6 ? 1.2 : 0]];
   let roll = Math.random() * table.reduce((sum, r) => sum + r[1], 0), pick = 'grunt';
   for (const [k, w] of table) { if ((roll -= w) < 0) { pick = k; break; } }
   if (game.intro.length) pick = game.intro.shift(); // show each skill early on
@@ -969,28 +1068,34 @@ function updateRun(dt) {
   }
   game.floatT = Math.max(0, game.floatT - dt);
   for (const k of WIZ) game.cd[k] = Math.max(0, game.cd[k] - dt);
-  // fights switch the table to trick-shot layouts; the tier climbs every three fights
+  // Early fights use the simple rack. Past ~350 m some fights switch to trick-shot
+  // layouts, more often the further you get; the trick level climbs every three trick fights.
   const fighting = threats.some(t => alive(t) && t.x - game.dist < W + 20) || arrows.length > 0;
   game.clearT = fighting ? 0 : game.clearT + dt;
   if (fighting && !game.combat) {
-    game.combat = true; game.combats++; game.tier = Math.min(TIERS.length, 1 + Math.floor((game.combats - 1) / 3));
-    text(MX, MY - 70, `Combat! Trick shots · level ${game.tier}`, '#ffb08f', 20);
-    game.pendingReset = true; game.resetClock = 0;
+    game.combat = true; game.combats++;
+    const m = meters(), chance = m < 350 ? 0 : Math.min(.85, .2 + (m - 350) / 2500);
+    if (Math.random() < chance) {
+      // only flag it: the table changes at the next pot, never mid-shot
+      game.trick = true; game.tricks++; game.tier = Math.min(TIERS.length, 1 + Math.floor((game.tricks - 1) / 4));
+    }
   } else if (!fighting && game.combat && game.clearT > 1.2) {
-    game.combat = false; text(MX, MY - 70, 'All clear: easy shots', '#9dffb0', 18);
-    game.pendingReset = true; game.resetClock = 0;
+    game.combat = false;
+    game.trick = false; // back to the simple rack after the next pot
   }
+  if (game.hp > 3) game.lowWarned = false;
+  else if (!game.lowWarned && game.mode === 'run') { game.lowWarned = true; calloutRaw('blue', 'Low energy! Pot Blue to heal'); shout('YOUR LIFE FORCE WANES', 'Pot Blue to heal. Quickly.', '#7cc0ff', '#0f3470'); }
   if (settings.cast === 'auto') autoCast();
   if (game.hp <= game.maxHp - 4 && !game.ready.blue && game.time - game.lastHurtCall > 7) { game.lastHurtCall = game.time; calloutRaw('blue', 'Hurt! Pot Blue to heal'); }
   if (meters() > best) {
     best = meters();
     if (!game.beatBest && game.prevBest > 0) {
-      game.beatBest = true; showBanner('New best!', `Past ${game.prevBest} m`); confetti(90); sfx.fanfare();
+      game.beatBest = true; shout('A NEW LEGEND!', `Your old best of ${game.prevBest} m lies in ruins`); confetti(90); sfx.fanfare();
     }
   }
-  if (meters() >= game.nextMilestone && !(game.banner && game.banner.title === 'New best!')) { showBanner(`${game.nextMilestone} m`, 'Faster now…'); game.nextMilestone += 250; }
-  if (game.time > game.nextStorm) {
-    game.nextStorm = game.time + 40;
+  if (meters() >= game.nextMilestone && !(game.banner && game.banner.title === 'New best!')) { shout(`${game.nextMilestone} METRES`, MILESTONE_LINES[(game.nextMilestone / 250 - 1) % MILESTONE_LINES.length]); game.nextMilestone += 250; }
+  if (meters() > 900 && game.time > game.nextStorm) {
+    game.nextStorm = game.time + 45;
     hazards.push({ type: 'bumper', cx: MX, cy: MY - 30, ax: 150, ay: 70, w: 1.1, x: MX, y: MY - 30, r: 22, vx: 0, vy: 0, flash: 0, life: 14 });
     text(MX, MY, 'Mushroom stampede!', '#ffb08f', 22);
   }
@@ -1041,7 +1146,7 @@ function shoot() {
   const cue = getCue(), sp = 110 + Math.pow(a.p, 1.2) * (MAXSPEED - 110);
   cue.vx = a.ux * sp; cue.vy = a.uy * sp;
   cue.rx = cue.vx * aim.top * SPIN_K; cue.ry = cue.vy * aim.top * SPIN_K; cue.side = aim.side; cue.cush = 0;
-  game.shot = { pots: 0, contacts: 0, cueCush: 0 }; game.shots++;
+  game.shot = { pots: 0, contacts: 0, cueCush: 0, need: game.mode === 'run' ? currentNeed() : null, first: null }; game.shots++;
   sfx.strike(sp);
 }
 
@@ -1099,6 +1204,7 @@ function update(dt) {
   }
   if (game.banner) { game.banner.t += dt; if (game.banner.t > 2.2) game.banner = null; }
   if (game.callout) { game.callout.t += dt; if (game.callout.t > 2) game.callout = null; }
+  if (game.shouts.length) { const sh = game.shouts[0]; if (sh.t === 0) { game.shake = Math.max(game.shake, 9); sfx.slam(); } sh.t += dt; if (sh.t > SHOUT_T) game.shouts.shift(); }
 }
 function orbPos(o, k) {
   const cx = (o.sx + o.tx) / 2, cy = Math.min(o.sy, o.ty) - (o.arc ?? 70);
@@ -1112,7 +1218,7 @@ function orbPos(o, k) {
 function render() {
   ctx.setTransform(S * DPR, 0, 0, S * DPR, 0, 0);
   ctx.fillStyle = '#120c1c'; ctx.fillRect(0, 0, W, H);
-  drawDungeon(); drawHud(); drawTable();
+  drawDungeon(); drawTable(); drawHud(); // HUD last so the table can't cover the energy hearts
   for (const o of orbs) drawOrb(o);
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   for (const p of particles) { if (!p.add && game.mode === 'over') continue; ctx.globalCompositeOperation = p.add ? 'lighter' : 'source-over'; ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, TAU); ctx.fill(); }
@@ -1125,6 +1231,7 @@ function render() {
     ctx.fillStyle = t.color; ctx.fillText(t.s, t.x, t.y);
   }
   ctx.globalAlpha = 1;
+  drawShout();
   if (game.mode === 'over') drawGameOver();
 }
 function drawOrb(o) {
@@ -1169,6 +1276,7 @@ function drawDungeon() {
   }
   ctx.drawImage(dunOverlay, 0, 0, W, DUN_H);
   if (game.hurtT > 0) { ctx.fillStyle = `rgba(255,40,70,${game.hurtT * .35})`; ctx.fillRect(-20, -20, W + 40, DUN_H + 40); }
+  if (game.hp <= 3 && game.mode === 'run') { ctx.globalAlpha = .45 + .35 * Math.sin(game.time * 6); ctx.drawImage(lowOverlay, 0, 0, W, DUN_H); ctx.globalAlpha = 1; }
   ctx.restore();
   ctx.textBaseline = 'middle';
   for (const p of PILLS) {
@@ -1259,8 +1367,9 @@ function drawWizard(x, y, key, idx) {
   const py = y + bob - 100, ready = game.ready[key];
   if (ready) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(C.base, x, py - 4, 30, 18, .8 + Math.sin(t * 6) * .2); ctx.restore(); }
   for (let i = 0; i < POWER_NEED; i++) {
-    const px = x - 7 + i * 14, has = ready || i < game.power[key];
-    ctx.fillStyle = has ? C.base : 'rgba(255,255,255,.14)'; rrPath(ctx, px - 6, py - 3, 12, 6, 3); ctx.fill();
+    const px = x - 7 + i * 14, fill = ready ? 1 : clamp(game.power[key] - i, 0, 1);
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; rrPath(ctx, px - 6, py - 3, 12, 6, 3); ctx.fill();
+    if (fill > 0) { ctx.fillStyle = C.base; rrPath(ctx, px - 6, py - 3, 12 * fill, 6, Math.min(3, 6 * fill)); ctx.fill(); }
   }
   if (ready) { ctx.fillStyle = '#ffffff'; ctx.font = `700 9px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('READY', x, py - 11); }
 }
@@ -1389,11 +1498,16 @@ function drawHud() {
   const y = DUN_H;
   ctx.fillStyle = '#0d0915'; ctx.fillRect(0, y, W, TB.y - y);
   const cy = y + 16;
-  ctx.fillStyle = '#ff5a6e'; ctx.beginPath(); ctx.moveTo(20, cy + 6); ctx.bezierCurveTo(8, cy - 2, 12, cy - 10, 20, cy - 4); ctx.bezierCurveTo(28, cy - 10, 32, cy - 2, 20, cy + 6); ctx.fill();
-  ctx.fillStyle = '#2b1726'; rrPath(ctx, 36, cy - 7, 130, 14, 7); ctx.fill();
-  ctx.fillStyle = '#ff5a6e'; rrPath(ctx, 36, cy - 7, Math.max(8, 130 * game.hp / game.maxHp), 14, 7); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = `600 11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(`${game.hp} / ${game.maxHp}`, 101, cy + 1);
+  // ENERGY: one heart per point, so you can count what's left at a glance
+  const low = game.hp <= 3 && game.mode === 'run', beat = low ? 1 + Math.max(0, Math.sin(game.time * 9)) * .2 : 1;
+  if (game.hurtT > 0) { ctx.fillStyle = `rgba(255,60,90,${game.hurtT * .45})`; ctx.fillRect(0, y, W, TB.y - y); }
+  for (let i = 0; i < game.maxHp; i++) {
+    const hx = 15 + i * 17, full = i < game.hp, justLost = !full && i < game.hp + game.lastLoss && game.hurtT > 0;
+    const sc = full ? (low ? beat : 1) : justLost ? 1 + game.hurtT * 1.4 : 1;
+    drawHeart(hx, cy + (justLost ? -game.hurtT * 10 : 0), 7 * sc,
+      full ? (low ? '#ff2d55' : '#ff4d6a') : justLost ? `rgba(255,220,230,${Math.min(1, game.hurtT * 2)})` : 'rgba(255,255,255,.12)');
+  }
+  if (low) { ctx.fillStyle = `rgba(255,90,110,${.6 + Math.sin(game.time * 9) * .4})`; ctx.font = `700 11px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('LOW!', 186, cy + 1); }
   if (game.shieldHits > 0) {
     ctx.fillStyle = '#6fb6ff'; ctx.beginPath(); ctx.moveTo(184, cy - 8); ctx.lineTo(194, cy - 5); ctx.lineTo(193, cy + 3); ctx.lineTo(184, cy + 9); ctx.lineTo(175, cy + 3); ctx.lineTo(174, cy - 5); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#d8ecff'; ctx.textAlign = 'left'; ctx.font = `600 13px ${FONT}`; ctx.fillText(`×${game.shieldHits}`, 198, cy + 1);
@@ -1420,11 +1534,18 @@ function drawHud() {
     }
   }
 }
+function drawHeart(x, y, r, color) {
+  ctx.fillStyle = color; ctx.beginPath();
+  ctx.moveTo(x, y + r * .9);
+  ctx.bezierCurveTo(x - r * 1.5, y - r * .1, x - r * .7, y - r * 1.25, x, y - r * .45);
+  ctx.bezierCurveTo(x + r * .7, y - r * 1.25, x + r * 1.5, y - r * .1, x, y + r * .9);
+  ctx.fill();
+}
 function drawGameOver() {
   const a = clamp(game.overT / .6, 0, 1);
   ctx.fillStyle = `rgba(10,4,18,${.8 * a})`; ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffe68a'; ctx.font = `700 40px ${FONT}`; ctx.fillText('The party is spent', W / 2, H / 2 - 50);
+  ctx.fillStyle = '#ffe68a'; ctx.font = `700 40px ${FONT}`; ctx.fillText(game.overReason || 'The party is spent', W / 2, H / 2 - 50);
   if (game.beatBest) {
     const pulse = 1 + Math.sin(game.overT * 6) * .06;
     ctx.save(); ctx.translate(W / 2, H / 2 - 112); ctx.scale(pulse, pulse); ctx.rotate(-.05);
@@ -1615,6 +1736,7 @@ const sfx = (() => {
     strike(v) { tone(260, .06, 'triangle', Math.min(.3, v / 3000)); },
     pot() { tone(420, .16, 'sine', .18, 2.2); tone(840, .2, 'sine', .08, 1.5, .05); },
     charge() { tone(660, .1, 'sine', .08, 1.5); },
+    slam() { tone(85, .4, 'sawtooth', .1, .5); tone(170, .25, 'square', .04, .6); },
     fanfare() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i === 3 ? .45 : .14, 'square', .06, 1, i * .12)); },
     ready() { tone(660, .12, 'triangle', .1); tone(880, .12, 'triangle', .1, 1, .1); tone(1320, .2, 'triangle', .1, 1, .2); },
     unlock() { tone(520, .1, 'square', .05); tone(1040, .18, 'triangle', .08, 1, .08); },
