@@ -33,7 +33,7 @@ const MAXD = 200, MAXSPEED = 1500, CUE_READY = 14, SINK_T = 0.26, LEAD_X = 200, 
 
 const COLORS = {
   red:    { base: '#f2473e', dark: '#7a1a16', light: '#ffb08f', glyph: '#d8322a', name: 'Ember', role: 'Fireball' },
-  blue:   { base: '#3a8cf0', dark: '#0f3470', light: '#a6d6ff', glyph: '#2a72d4', name: 'Brook', role: 'Heal' },
+  blue:   { base: '#5ad146', dark: '#1d5a14', light: '#c4f5a8', glyph: '#3a9a2a', name: 'Sage', role: 'Heal' }, // the healer (green; key kept as 'blue' internally)
   yellow: { base: '#ffcf3a', dark: '#7a5a05', light: '#fff4b0', glyph: '#c98d00', name: 'Volt', role: 'Unlock' },
   purple: { base: '#a65bea', dark: '#3e1566', light: '#e2bcff', glyph: '#8a3fd0', name: 'Nyx', role: 'Levitate' },
   cue:    { base: '#fbf7ec', dark: '#9b937f', light: '#ffffff' },
@@ -42,8 +42,9 @@ const COLORS = {
 const WIZ = ['red', 'blue', 'yellow', 'purple'];
 const ORDER = ['red', 'yellow', 'blue', 'purple']; // front of party to back
 const settings = { cast: 'auto' };
-const CNAME = { red: 'Red', blue: 'Blue', yellow: 'Yellow', purple: 'Purple' };
-const POWER_NEED = 2; // pots to fully power a skill (an empowered pot counts double)
+const CNAME = { red: 'Red', blue: 'Green', yellow: 'Yellow', purple: 'Purple' };
+const POWER_NEED = 2; // (legacy, unused)
+const WIZ_MAX = 5;    // each wizard's energy
 
 // Table layouts. EASY is the between-fights rack; TIERS are the combat trick-shot tables.
 const EASY = { br: 38, pr: 60, six: false, mag: 1800 };
@@ -211,8 +212,8 @@ const GLYPH = {
   red() { ctx.beginPath(); ctx.moveTo(0, -.9); ctx.bezierCurveTo(.62, -.28, .7, .42, 0, .82);
     ctx.bezierCurveTo(-.7, .42, -.5, -.08, -.16, -.32); ctx.quadraticCurveTo(-.06, .02, .04, -.2);
     ctx.quadraticCurveTo(.1, -.5, 0, -.9); ctx.fill(); },
-  blue() { ctx.beginPath(); ctx.moveTo(0, -.88); ctx.bezierCurveTo(.25, -.4, .66, .02, .6, .36);
-    ctx.bezierCurveTo(.55, .88, -.55, .88, -.6, .36); ctx.bezierCurveTo(-.66, .02, -.25, -.4, 0, -.88); ctx.fill(); },
+  blue() { ctx.beginPath(); ctx.moveTo(.05, -.92); ctx.quadraticCurveTo(.85, -.15, .05, .72); ctx.quadraticCurveTo(-.75, -.15, .05, -.92); ctx.fill();
+    ctx.fillRect(-.04, .55, .1, .38); }, // leaf
   yellow() { const p = [[.22,-.92],[-.48,.12],[-.04,.12],[-.24,.92],[.5,-.16],[.06,-.16],[.3,-.92]];
     ctx.beginPath(); p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); },
   black() { ctx.font = `700 1.7px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('8', 0, .08); },
@@ -441,6 +442,8 @@ function newGame() {
     banner: null, pendingReset: false, resetClock: 0, timers: [], respawnQueue: [], maintT: 0,
     acts: { red: 0, blue: 0, yellow: 0, purple: 0 }, charges: { red: [], blue: [], yellow: [], purple: [] },
     power: { red: 0, blue: 0, yellow: 0, purple: 0 }, ready: { red: false, blue: false, yellow: false, purple: false },
+    energy: { red: WIZ_MAX, blue: WIZ_MAX, yellow: WIZ_MAX, purple: WIZ_MAX }, dead: { red: false, blue: false, yellow: false, purple: false },
+    deadT: { red: 0, blue: 0, yellow: 0, purple: 0 }, lowW: {}, hurtWho: null,
     callout: null, halted: false, shouts: [], seen: {}, lastShoutTier: 0, combat: false, combats: 0, trick: false, tricks: 0, tier: 0, clearT: 0, table: null, lastLoss: 0, lowWarned: false, lastHurtCall: -9, intro: ['grunt', 'door', 'pit', 'bats'],
     cd: { red: 0, blue: 0, yellow: 0, purple: 0 }, shieldT: 0, shieldHits: 0, floatT: 0, floatK: 0,
     streak: 0, lastPot: -9, hint: 1, shot: { pots: 0, contacts: 0, cueCush: 0 }, overT: 0,
@@ -499,6 +502,7 @@ function layoutTable() {
   if (game.trick) { layoutCombat(cfg); return; }
   const cols = ['red', 'blue', 'yellow', 'purple']; // same rack every time: TL, TR, BL, BR
   pockets.slice(0, 4).forEach((p, i) => {
+    if (game.dead[cols[i]]) return;
     const dx = MX - p.x, dy = MY - p.y, d = hyp(dx, dy);
     balls.push(makeBall(cols[i], p.x + dx / d * SLOT_D, p.y + dy / d * SLOT_D));
   });
@@ -541,7 +545,7 @@ function layoutCombat(cfg) {
     }
     return bestA;
   };
-  const cols = ['red', ...['blue', 'yellow', 'purple'].sort(() => Math.random() - .5)];
+  const cols = ['red', ...['blue', 'yellow', 'purple'].sort(() => Math.random() - .5)].filter(c => !game.dead[c]);
   for (const color of cols) {
     let pos = null;
     for (let i = 0; i < 500 && !pos; i++) {
@@ -767,8 +771,8 @@ function onPot(b, p) {
   game.streak = game.time - game.lastPot < 2.6 ? game.streak + 1 : 1; game.lastPot = game.time;
   if (game.streak >= 3) mult += .1 * Math.min(10, game.streak - 2);
   mult = Math.round(mult * 10) / 10;
-  const onTarget = b.color === sh.need; if (onTarget) tags.push('On target');
-  const C = COLORS[b.color], emp = mult >= 1.5 || onTarget;
+  const onTarget = b.color === sh.need || b.color === currentNeed(); if (onTarget) tags.push('On target');
+  const C = COLORS[b.color], emp = mult >= 1.5;
   text(p.x, p.y - 30, tags.length ? `${tags.join(' + ')}${emp ? ' · Empowered!' : ''}` : `${C.name} +1`, tags.length ? '#ffe68a' : C.light, tags.length ? 18 : 17);
   for (let i = 0; i < 14; i++) {
     const a = rand(0, TAU), v = rand(60, 220);
@@ -776,8 +780,20 @@ function onPot(b, p) {
   }
   const wp = wizPos(b.color), color = b.color;
   orbs.push({ sx: p.x, sy: p.y, tx: wp.x + 18, ty: wp.y - 62, t: 0, dur: .42, color: C.base, glow: C.light, size: emp ? 12 : 9,
-    trackFn: () => { const q = wizPos(color); return { x: q.x + 18, y: q.y - 62 }; }, cb: () => givePower(color, emp) });
+    trackFn: () => { const q = wizPos(color); return { x: q.x + 18, y: q.y - 62 }; }, cb: () => potEffect(color, emp, onTarget) });
   game.pendingReset = true; game.resetClock = 0;
+}
+// Pot the colour the current threat needs: that wizard acts now.
+// Pot any other colour: it refills that wizard's energy.
+function potEffect(color, emp, onTarget) {
+  if (game.mode !== 'run' || game.dead[color]) return;
+  const wp = wizPos(color), C = COLORS[color];
+  poof(wp.x + 18, wp.y - 62, C.light, 10);
+  if (onTarget) { cast(color, emp); return; }
+  const before = game.energy[color];
+  game.energy[color] = Math.min(WIZ_MAX, before + (emp ? 3 : 2));
+  if (game.energy[color] > before) { text(wp.x + 6, wp.y - 118, `+${game.energy[color] - before} energy`, '#9dffb0', 15); sfx.charge(); }
+  else { game.gold += 1; text(wp.x + 6, wp.y - 118, 'Full! +1 gold', C.light, 13); }
 }
 function givePower(color, emp) {
   if (game.mode !== 'run') return;
@@ -826,8 +842,9 @@ function cast(color, emp) {
     }
     sfx.whoosh();
   } else if (color === 'blue') {    // HEAL: restore the party
-    const before = game.hp; game.hp = Math.min(game.maxHp, game.hp + (emp ? 6 : 4));
-    text(130, FLOOR - 120, `+${game.hp - before} HP`, '#9dffb0', 20); sfx.bubble();
+    const amt = emp ? 3 : 2;
+    for (const c of WIZ) if (!game.dead[c]) game.energy[c] = Math.min(WIZ_MAX, game.energy[c] + amt);
+    text(130, FLOOR - 120, `Everyone +${amt} energy`, '#9dffb0', 20); sfx.bubble();
     for (let i = 0; i < 22; i++) particles.push({ x: rand(30, 230), y: FLOOR - rand(0, 70), vx: rand(-10, 10), vy: rand(-90, -30), life: .9, max: .9, size: rand(2, 4), color: '#9dffb0', add: true, grav: 0 });
   } else if (color === 'yellow') {  // UNLOCK: open the next locked door
     const door = threats.find(t => t.kind === 'door' && !t.dead && !t.opening && t.x > front() - 40 && t.x - front() < 460);
@@ -862,7 +879,7 @@ function neededColors() {
     if (t.x - game.dist > W || t.x + (t.w || 0) < f - 10) continue;
     set.add(THREAT[t.kind].counter);
   }
-  if (game.hp <= game.maxHp - 3) set.add('blue');
+
   return set;
 }
 // The colour for the nearest unresolved threat ahead (or Blue if hurt and the way is clear).
@@ -874,7 +891,7 @@ function currentNeed() {
     if (!near || t.x < near.x) near = t;
   }
   if (near) return THREAT[near.kind].counter;
-  return game.hp <= game.maxHp - 3 ? 'blue' : null;
+  return !game.dead.blue && WIZ.some(c => !game.dead[c] && game.energy[c] <= WIZ_MAX - 2) ? 'blue' : null;
 }
 const FIRST_SIGHT = {
   grunt: ['A GOBLIN APPROACHES!', 'Pot Red to blast it'],
@@ -952,18 +969,23 @@ function hurtThreat(t, dmg) {
 }
 function hitParty(kind, dmg, from) {
   if (game.mode !== 'run') return;
-  if (kind !== 'pit' && game.shieldHits > 0) {
-    game.shieldHits--; if (!game.shieldHits) game.shieldT = 0;
-    text(150, FLOOR - 110, 'Blocked!', '#a6d6ff', 20); poof(LEAD_X + 10, FLOOR - 40, '#a6d6ff', 18); sfx.block(); return;
-  }
-  game.hp -= dmg; game.shake = 10; game.hurtT = .5; sfx.hit();
-  text(150, FLOOR - 110, kind === 'pit' ? `Stumble! -${dmg}` : `-${dmg}`, '#ff7b8a', 22);
+  const living = WIZ.filter(c => !game.dead[c]); if (!living.length) return;
+  const who = kind === 'pit' && !game.dead.purple ? 'purple' : living[Math.floor(Math.random() * living.length)];
+  game.energy[who] = Math.max(0, game.energy[who] - dmg);
+  game.hurtWho = who; game.shake = 10; game.hurtT = .5; sfx.hit();
+  const wp = wizPos(who);
+  text(wp.x + 6, wp.y - 120, `${kind === 'pit' ? 'Stumble! ' : ''}${COLORS[who].name} -${dmg}`, '#ff7b8a', 19);
   const curseKind = THREAT[kind]?.curse, CURSE_FROM = { freeze: 500, goo: 800, ghost: 1000, rock: 1200 };
-  game.lastLoss = dmg;
   if (curseKind && meters() >= (CURSE_FROM[curseKind] ?? 0)) curse(from?.x ?? LEAD_X + 30, from?.y ?? FLOOR - 40, curseKind);
-  // a stumble scatters a stored charge
-  if (kind === 'pit') { const k = WIZ.find(c => game.power[c] > 0 && !game.ready[c]); if (k) { game.power[k] = 0; text(wizPos(k).x, FLOOR - 120, 'Power lost', COLORS[k].light, 13); } }
-  if (game.hp <= 0) endRun('AWESOME WIZARDING');
+  if (game.energy[who] <= 0) killWizard(who);
+}
+function killWizard(c) {
+  if (game.dead[c]) return;
+  game.dead[c] = true; game.deadT[c] = 0; sfx.lose();
+  shout(`${COLORS[c].name.toUpperCase()} HAS FALLEN!`, 'His ball leaves the table forever', '#e8e0f4', '#3a3050');
+  for (const b of balls) if (b.color === c && b.state !== 'gone') { poof(b.x, b.y, COLORS[c].light, 22); b.state = 'gone'; }
+  prune();
+  if (WIZ.every(k => game.dead[k])) game.timers.push({ t: 1.8, fn: () => endRun('AWESOME WIZARDING') });
 }
 function endRun(reason) {
   if (game.mode !== 'run') return;
@@ -1083,10 +1105,17 @@ function updateRun(dt) {
     game.combat = false;
     game.trick = false; // back to the simple rack after the next pot
   }
-  if (game.hp > 3) game.lowWarned = false;
-  else if (!game.lowWarned && game.mode === 'run') { game.lowWarned = true; calloutRaw('blue', 'Low energy! Pot Blue to heal'); shout('YOUR LIFE FORCE WANES', 'Pot Blue to heal. Quickly.', '#7cc0ff', '#0f3470'); }
-  if (settings.cast === 'auto') autoCast();
-  if (game.hp <= game.maxHp - 4 && !game.ready.blue && game.time - game.lastHurtCall > 7) { game.lastHurtCall = game.time; calloutRaw('blue', 'Hurt! Pot Blue to heal'); }
+
+  for (const c of WIZ) {
+    if (game.dead[c]) continue;
+    if (game.energy[c] > 1) game.lowW[c] = false;
+    else if (!game.lowW[c]) { game.lowW[c] = true; shout(`${COLORS[c].name.toUpperCase()} IS FADING!`, `Pot ${CNAME[c]} to restore him`, COLORS[c].light, COLORS[c].dark); }
+  }
+  // with Volt gone, the party slowly bashes through locked doors (and gets hurt doing it)
+  if (game.halted && game.dead.yellow && door) {
+    door.bash = (door.bash || 0) + dt;
+    if (door.bash > 3) { door.dead = true; door.deadT = 0; text(LEAD_X + 40, FLOOR - 130, 'Bashed through!', '#ffffff', 18); hitParty('door', 1); }
+  }
   if (meters() > best) {
     best = meters();
     if (!game.beatBest && game.prevBest > 0) {
@@ -1103,7 +1132,7 @@ function updateRun(dt) {
 
 /* ---------------- input ---------------- */
 function toLogical(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; }
-const PILLS = [{ x: 8, y: 8, w: 196, h: 28, key: 'cast' }, { x: 210, y: 8, w: 112, h: 28, key: 'music' }];
+const PILLS = [{ x: 8, y: 8, w: 112, h: 28, key: 'music' }];
 function pillLabel(p) {
   if (p.key === 'music') return `Music: ${music.on ? 'On' : 'Off'}`;
   return `Spells: ${settings.cast === 'auto' ? 'Auto-cast' : 'Pot glowing ball'}`;
@@ -1191,7 +1220,7 @@ function update(dt) {
     if (game.beatBest && game.overT < 6 && Math.random() < .5) confetti(4);
   }
   game.floatK += ((game.floatT > 0 ? 1 : 0) - game.floatK) * Math.min(1, dt * 7);
-  for (const k of WIZ) game.acts[k] = Math.max(0, game.acts[k] - dt * 2.6);
+  for (const k of WIZ) { game.acts[k] = Math.max(0, game.acts[k] - dt * 2.6); if (game.dead[k]) game.deadT[k] += dt; }
   for (const p of pockets) p.flash = Math.max(0, p.flash - dt * 2.5);
   for (const z of hazards) if (z.flash) z.flash = Math.max(0, z.flash - dt * 4);
   game.shake = Math.max(0, game.shake - dt * 30); game.hurtT = Math.max(0, game.hurtT - dt);
@@ -1281,7 +1310,7 @@ function drawDungeon() {
   }
   ctx.drawImage(dunOverlay, 0, 0, W, DUN_H);
   if (game.hurtT > 0) { ctx.fillStyle = `rgba(255,40,70,${game.hurtT * .35})`; ctx.fillRect(-20, -20, W + 40, DUN_H + 40); }
-  if (game.hp <= 3 && game.mode === 'run') { ctx.globalAlpha = .45 + .35 * Math.sin(game.time * 6); ctx.drawImage(lowOverlay, 0, 0, W, DUN_H); ctx.globalAlpha = 1; }
+  if (game.mode === 'run' && WIZ.some(c => !game.dead[c] && game.energy[c] <= 1)) { ctx.globalAlpha = .45 + .35 * Math.sin(game.time * 6); ctx.drawImage(lowOverlay, 0, 0, W, DUN_H); ctx.globalAlpha = 1; }
   ctx.restore();
   ctx.textBaseline = 'middle';
   for (const p of PILLS) {
@@ -1335,6 +1364,30 @@ function drawTorch(x, y, k) {
   ctx.restore();
 }
 function drawWizard(x, y, key, idx) {
+  const dT = game.dead[key] ? game.deadT[key] : -1;
+  if (dT > 2.8) return;
+  const jx = game.hurtWho === key && game.hurtT > 0 ? Math.sin(game.hurtT * 80) * 4 : 0;
+  if (dT >= 0) {
+    ctx.save(); ctx.globalAlpha = Math.max(0, 1 - dT / 1.3); drawWizardBody(x, y + dT * 6, key, idx); ctx.restore();
+    drawSkull(x + 2, y - 60 - dT * 50, clamp((2.8 - dT) / .8, 0, 1) * Math.min(1, dT * 3));
+    return;
+  }
+  drawWizardBody(x + jx, y, key, idx);
+}
+function drawSkull(x, y, a) {
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y);
+  ctx.strokeStyle = '#f4efe6'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-16, 2); ctx.lineTo(16, 22); ctx.moveTo(16, 2); ctx.lineTo(-16, 22); ctx.stroke();
+  ctx.fillStyle = '#f4efe6';
+  for (const [bx, by] of [[-16, 2], [16, 22], [16, 2], [-16, 22]]) { ctx.beginPath(); ctx.arc(bx + (bx < 0 ? -2 : 2), by - 2, 3.2, 0, TAU); ctx.arc(bx + (bx < 0 ? -2 : 2), by + 2, 3.2, 0, TAU); ctx.fill(); }
+  ctx.beginPath(); ctx.arc(0, 0, 13, 0, TAU); ctx.fill(); rrPath(ctx, -7, 7, 14, 9, 3); ctx.fill();
+  ctx.fillStyle = '#1a0a20'; ctx.beginPath(); ctx.arc(-5, 0, 3.6, 0, TAU); ctx.arc(5, 0, 3.6, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(-2, 8); ctx.lineTo(2, 8); ctx.fill();
+  ctx.fillRect(-4, 12, 1.5, 4); ctx.fillRect(-.75, 12, 1.5, 4); ctx.fillRect(2.5, 12, 1.5, 4);
+  ctx.restore();
+}
+function drawWizardBody(x, y, key, idx) {
   const C = COLORS[key], t = game.time, act = game.acts[key], running = game.mode === 'run' && game.floatK < .5 && !game.halted;
   const rt = game.dist / 14 + idx * 1.3;
   const bob = running ? -Math.abs(Math.sin(rt)) * 5 : Math.sin(t * 3 + idx) * 2;
@@ -1368,15 +1421,14 @@ function drawWizard(x, y, key, idx) {
   drawGlow(C.light, 18, -62, glow, glow, 1); ctx.restore();
   ctx.fillStyle = C.light; ctx.beginPath(); ctx.arc(18, -62, 4.5, 0, TAU); ctx.fill();
   ctx.restore();
-  // power meter above the hat; READY when full
-  const py = y + bob - 100, ready = game.ready[key];
-  if (ready) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(C.base, x, py - 4, 30, 18, .8 + Math.sin(t * 6) * .2); ctx.restore(); }
-  for (let i = 0; i < POWER_NEED; i++) {
-    const px = x - 7 + i * 14, fill = ready ? 1 : clamp(game.power[key] - i, 0, 1);
-    ctx.fillStyle = 'rgba(255,255,255,.14)'; rrPath(ctx, px - 6, py - 3, 12, 6, 3); ctx.fill();
-    if (fill > 0) { ctx.fillStyle = C.base; rrPath(ctx, px - 6, py - 3, 12 * fill, 6, Math.min(3, 6 * fill)); ctx.fill(); }
+  // energy bar above the hat
+  if (!game.dead[key]) {
+    const py = y + bob - 100, e = game.energy[key], blink = e <= 1 && Math.sin(t * 10) > 0;
+    for (let i = 0; i < WIZ_MAX; i++) {
+      ctx.fillStyle = i < e ? (blink ? '#ff3b55' : C.base) : 'rgba(255,255,255,.14)';
+      rrPath(ctx, x - 20 + i * 9, py - 3, 7, 6, 2); ctx.fill();
+    }
   }
-  if (ready) { ctx.fillStyle = '#ffffff'; ctx.font = `700 9px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('READY', x, py - 11); }
 }
 function drawShield() {
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -1503,16 +1555,20 @@ function drawHud() {
   const y = DUN_H;
   ctx.fillStyle = '#0d0915'; ctx.fillRect(0, y, W, TB.y - y);
   const cy = y + 16;
-  // ENERGY: one heart per point, so you can count what's left at a glance
-  const low = game.hp <= 3 && game.mode === 'run', beat = low ? 1 + Math.max(0, Math.sin(game.time * 9)) * .2 : 1;
+  // ENERGY: one bar per wizard (his ball colour), so you can see who's in trouble
   if (game.hurtT > 0) { ctx.fillStyle = `rgba(255,60,90,${game.hurtT * .45})`; ctx.fillRect(0, y, W, TB.y - y); }
-  for (let i = 0; i < game.maxHp; i++) {
-    const hx = 15 + i * 17, full = i < game.hp, justLost = !full && i < game.hp + game.lastLoss && game.hurtT > 0;
-    const sc = full ? (low ? beat : 1) : justLost ? 1 + game.hurtT * 1.4 : 1;
-    drawHeart(hx, cy + (justLost ? -game.hurtT * 10 : 0), 7 * sc,
-      full ? (low ? '#ff2d55' : '#ff4d6a') : justLost ? `rgba(255,220,230,${Math.min(1, game.hurtT * 2)})` : 'rgba(255,255,255,.12)');
-  }
-  if (low) { ctx.fillStyle = `rgba(255,90,110,${.6 + Math.sin(game.time * 9) * .4})`; ctx.font = `700 11px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('LOW!', 186, cy + 1); }
+  ORDER.forEach((c, i) => {
+    const bx = 8 + i * 66, dead = game.dead[c], e = game.energy[c], low = !dead && e <= 1;
+    const jig = game.hurtWho === c && game.hurtT > 0 ? Math.sin(game.hurtT * 80) * 2 : 0;
+    ctx.globalAlpha = dead ? .3 : 1;
+    drawMiniBall(bx + 8 + jig, cy, 7, c);
+    for (let k = 0; k < WIZ_MAX; k++) {
+      ctx.fillStyle = k < e ? (low && Math.sin(game.time * 10) > 0 ? '#ff3b55' : COLORS[c].base) : 'rgba(255,255,255,.12)';
+      rrPath(ctx, bx + 19 + k * 8 + jig, cy - 6, 6, 12, 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (dead) drawSkull(bx + 8, cy - 3, .9 * .45);
+  });
   if (game.shieldHits > 0) {
     ctx.fillStyle = '#6fb6ff'; ctx.beginPath(); ctx.moveTo(184, cy - 8); ctx.lineTo(194, cy - 5); ctx.lineTo(193, cy + 3); ctx.lineTo(184, cy + 9); ctx.lineTo(175, cy + 3); ctx.lineTo(174, cy - 5); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#d8ecff'; ctx.textAlign = 'left'; ctx.font = `600 13px ${FONT}`; ctx.fillText(`×${game.shieldHits}`, 198, cy + 1);
@@ -1525,20 +1581,13 @@ function drawHud() {
     const a = aimVec(), parts = [];
     if (Math.abs(aim.top) > .05) parts.push(`${aim.top > 0 ? 'Top' : 'Back'}spin ${Math.round(Math.abs(aim.top) * 100)}%`);
     if (Math.abs(aim.side) > .05) parts.push(`${aim.side > 0 ? 'Right' : 'Left'} ${Math.round(Math.abs(aim.side) * 100)}%`);
-    ctx.fillStyle = '#efe4ff'; ctx.fillText(`Power ${Math.round(a.p * 100)}%  ·  ${parts.length ? parts.join(' · ') : 'No spin'}`, 340, cy + 1);
+    ctx.fillStyle = '#efe4ff'; ctx.font = `500 11px ${FONT}`; ctx.fillText(`Power ${Math.round(a.p * 100)}% · ${parts.length ? parts.join(' · ') : 'No spin'}`, 400, cy + 1);
   } else if (game.streak >= 2 && game.time - game.lastPot < 2.6) {
-    ctx.fillStyle = '#ffe68a'; ctx.font = `700 14px ${FONT}`; ctx.fillText(`Streak ×${game.streak}`, 340, cy + 1);
-    ctx.fillStyle = 'rgba(255,230,138,.4)'; ctx.fillRect(300, cy + 10, 80 * (1 - (game.time - game.lastPot) / 2.6), 2);
-  } else {
-    // legend: which colour does what
-    let x = 236; ctx.font = `500 11px ${FONT}`; ctx.textAlign = 'left';
-    for (const k of ['red', 'yellow', 'blue', 'purple']) {
-      drawMiniBall(x, cy, 5, k); ctx.fillStyle = 'rgba(239,228,255,.7)';
-      const label = { red: 'Attack', yellow: 'Unlock', blue: 'Heal', purple: 'Float' }[k];
-      ctx.fillText(label, x + 8, cy + 1); x += 16 + ctx.measureText(label).width + 6;
-    }
+    ctx.fillStyle = '#ffe68a'; ctx.font = `700 14px ${FONT}`; ctx.fillText(`Streak ×${game.streak}`, 360, cy + 1);
+    ctx.fillStyle = 'rgba(255,230,138,.4)'; ctx.fillRect(320, cy + 10, 80 * (1 - (game.time - game.lastPot) / 2.6), 2);
   }
 }
+
 function drawHeart(x, y, r, color) {
   ctx.fillStyle = color; ctx.beginPath();
   ctx.moveTo(x, y + r * .9);
